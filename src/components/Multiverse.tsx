@@ -16,6 +16,7 @@ interface Project {
   color: string;
   gradient: string;
   previewType: "dashboard" | "mobile" | "workflow";
+  link?: string;
 }
 
 const PROJECTS: Project[] = [
@@ -28,6 +29,7 @@ const PROJECTS: Project[] = [
     color: "#facc15",
     gradient: "from-amber-100 to-amber-200",
     previewType: "mobile",
+    link: "https://www.figma.com/deck/LBvTp3SS6GxOiFQFvNtf9c/Wysh-Presentation?node-id=1-42&t=0MiPmOp70oeluFNL-1",
   },
   {
     id: "loyalty-referral",
@@ -38,6 +40,7 @@ const PROJECTS: Project[] = [
     color: "#e11d48",
     gradient: "from-rose-100 to-rose-200",
     previewType: "dashboard",
+    link: "https://www.figma.com/deck/9nFVjy4PzHznT4hxHD4db7/Loyalty-program-case-study?node-id=1-23955&t=MRspRjbuUh4huRHa-1",
   },
   {
     id: "sales-ops",
@@ -267,7 +270,9 @@ export default function Multiverse() {
                       </div>
                     ) : (
                       <a
-                        href={`#${project.id}`}
+                        href={project.link || "#"}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         onClick={() => trackClick("case_study_click", project.title)}
                         className="group flex items-center justify-between border-2 border-manga-black bg-white px-4 py-2.5 font-mono text-[10px] font-black tracking-widest text-manga-black shadow-brutal transition-all duration-300 hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none hover:bg-manga-orange"
                       >
@@ -393,7 +398,9 @@ export default function Multiverse() {
                     </div>
                   ) : (
                     <a
-                      href={`#${project.id}`}
+                      href={project.link || "#"}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       onClick={() => trackClick("case_study_click", project.title)}
                       className="flex items-center justify-between border-2 border-manga-black bg-white px-3 py-2 font-mono text-[10px] font-black tracking-widest text-manga-black shadow-brutal hover:bg-manga-orange"
                     >

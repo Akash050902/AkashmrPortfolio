@@ -40,11 +40,13 @@ This file documents all the content, assets, and external links used in the Mang
   * **Role/Pills**: `["UX RESEARCH", "HI-FI DESIGN", "PROTOTYPE"]`
   * **Description**: `"Wissh for Vendors is a mobile app I designed for event service providers to manage enquiries, nurture leads, and convert them into customers. Redefined vendor scheduling matrices and unified lead management into a singular real-time workflow."`
   * **Visual Mockup Details**: `/wissh.png`
+  * **Redirection Link**: `https://www.figma.com/deck/LBvTp3SS6GxOiFQFvNtf9c/Wysh-Presentation?node-id=1-42&t=0MiPmOp70oeluFNL-1`
 * **Project 2: LOYALTY & REFERRAL**
   * **Category**: `"Growth & Retention"`
   * **Role/Pills**: `["BEHAVIORAL DESIGN", "GAMIFICATION", "RETENTION"]`
   * **Description**: `"A behavioural retention system, combining tiered loyalty, trigger-based referrals, and post-delivery feedback into one connected loop that resulted in repeat orders up 11% and app rating improved from 3.4 to 4.3."`
   * **Visual Mockup Details**: `/loyalty.png`
+  * **Redirection Link**: `https://www.figma.com/deck/9nFVjy4PzHznT4hxHD4db7/Loyalty-program-case-study?node-id=1-23955&t=MRspRjbuUh4huRHa-1`
 * **Project 3: CLOSING THE GAPS IN SALES-OPS** (Operations Efficiency)
   * **Category**: `"Operations Efficiency"`
   * **Role/Pills**: `["PRODUCT STRATEGY", "WORKFLOW SYSTEMS", "UX DESIGN"]`
