@@ -11,8 +11,11 @@ import {
   Trash2, 
   PlusCircle, 
   ArrowLeft,
-  Layers
+  Layers,
+  AlertTriangle
 } from "lucide-react";
+import { db } from "@/utils/firebase";
+import { collection, getDocs, doc, writeBatch } from "firebase/firestore";
 
 interface ClickEvent {
   event: string;
@@ -27,39 +30,148 @@ interface ClickEvent {
 export default function AnalyticsDashboard() {
   const [clicks, setClicks] = useState<ClickEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dbError, setDbError] = useState<string | null>(null);
 
   const fetchAnalytics = async () => {
     setLoading(true);
+    setDbError(null);
+    let loadedClicks: ClickEvent[] = [];
+    let errorMsg: string | null = null;
+
     try {
-      const res = await fetch("/api/analytics");
-      const data = await res.json();
-      setClicks(data.clicks || []);
-    } catch (e) {
-      console.error("Failed to load analytics:", e);
-    } finally {
-      setLoading(false);
+      const querySnapshot = await getDocs(collection(db, "clicks"));
+      querySnapshot.forEach((docSnap) => {
+        loadedClicks.push(docSnap.data() as ClickEvent);
+      });
+    } catch (e: unknown) {
+      console.error("Firestore query error:", e);
+      errorMsg = (e as Error)?.message || "Failed to query Firestore database.";
+      setDbError(errorMsg);
     }
+
+    // Merge LocalStorage Backup Events
+    try {
+      const existing = localStorage.getItem("local_analytics_clicks");
+      if (existing) {
+        const localList: ClickEvent[] = JSON.parse(existing);
+        const map = new Map<string, ClickEvent>();
+        
+        // Add Firestore items first
+        loadedClicks.forEach(c => map.set(`${c.timestamp}_${c.event}_${c.target}`, c));
+        // Add LocalStorage items if missing
+        localList.forEach(c => {
+          const key = `${c.timestamp}_${c.event}_${c.target}`;
+          if (!map.has(key)) {
+            map.set(key, c);
+          }
+        });
+        
+        loadedClicks = Array.from(map.values());
+      }
+    } catch {
+      // Ignore local storage error
+    }
+
+    // Sort by timestamp descending
+    loadedClicks.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+    setClicks(loadedClicks);
+    setLoading(false);
   };
 
   const handleAdminAction = async (action: "seed" | "clear") => {
+    setLoading(true);
     try {
-      const res = await fetch("/api/analytics", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action })
-      });
-      if (res.ok) {
+      if (action === "clear") {
+        try {
+          const qSnapshot = await getDocs(collection(db, "clicks"));
+          const batch = writeBatch(db);
+          qSnapshot.forEach((docSnap) => {
+            batch.delete(docSnap.ref);
+          });
+          await batch.commit();
+        } catch {
+          // Ignore cloud deletion error
+        }
+
+        try {
+          localStorage.removeItem("local_analytics_clicks");
+        } catch {
+          // Ignore
+        }
+
+        await fetchAnalytics();
+      }
+
+      if (action === "seed") {
+        const mockLocations = [
+          { city: "Bengaluru", country: "India", region: "Karnataka", ip: "103.211.23.45" },
+          { city: "San Francisco", country: "United States", region: "California", ip: "192.0.2.1" },
+          { city: "London", country: "United Kingdom", region: "England", ip: "198.51.100.42" },
+          { city: "Tokyo", country: "Japan", region: "Tokyo", ip: "203.0.113.195" },
+          { city: "Berlin", country: "Germany", region: "Berlin", ip: "80.187.12.34" },
+          { city: "Chennai", country: "India", region: "Tamil Nadu", ip: "117.200.44.89" },
+          { city: "New York", country: "United States", region: "New York", ip: "64.233.160.0" }
+        ];
+
+        const mockEvents = [
+          { event: "resume_click", target: "Google Drive Resume" },
+          { event: "case_study_click", target: "WISSH VENDOR APP" },
+          { event: "case_study_click", target: "LOYALTY & REFERRAL" },
+          { event: "case_study_click", target: "CLOSING THE GAPS IN SALES-OPS (Locked)" },
+          { event: "email_click", target: "mr.akashmr0509@gmail.com" },
+          { event: "linkedin_click", target: "LinkedIn Profile" },
+          { event: "x_click", target: "X Profile" }
+        ];
+
+        const seededList: ClickEvent[] = [];
+
+        try {
+          const batch = writeBatch(db);
+          for (let i = 0; i < 15; i++) {
+            const loc = mockLocations[Math.floor(Math.random() * mockLocations.length)];
+            const ev = mockEvents[Math.floor(Math.random() * mockEvents.length)];
+            const minutesAgo = Math.floor(Math.random() * 2800);
+            const timestamp = new Date(Date.now() - minutesAgo * 60 * 1000).toISOString();
+
+            const item = {
+              event: ev.event,
+              target: ev.target,
+              timestamp,
+              city: loc.city,
+              country: loc.country,
+              region: loc.region,
+              ip: loc.ip
+            };
+            seededList.push(item);
+
+            const newDocRef = doc(collection(db, "clicks"));
+            batch.set(newDocRef, item);
+          }
+          await batch.commit();
+        } catch {
+          // If cloud write fails, write seed to local storage
+        }
+
+        try {
+          localStorage.setItem("local_analytics_clicks", JSON.stringify(seededList));
+        } catch {
+          // Ignore
+        }
+
         await fetchAnalytics();
       }
     } catch (e) {
       console.error("Failed admin action:", e);
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchAnalytics();
-    }, 50);
+    }, 100);
     return () => clearTimeout(timer);
   }, []);
 
@@ -111,7 +223,7 @@ export default function AnalyticsDashboard() {
         }}
       ></div>
 
-      <div className="mx-auto max-w-6xl relative z-10 space-y-10">
+      <div className="mx-auto max-w-6xl relative z-10 space-y-8">
         
         {/* Navigation & Admin Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b-3 border-manga-black pb-6">
@@ -126,20 +238,23 @@ export default function AnalyticsDashboard() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => handleAdminAction("seed")}
-              className="flex items-center gap-1.5 border-2 border-manga-black bg-manga-green text-white px-4 py-2 font-black text-xs shadow-brutal hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none transition-all active:scale-95 cursor-pointer"
+              disabled={loading}
+              className="flex items-center gap-1.5 border-2 border-manga-black bg-manga-green text-white px-4 py-2 font-black text-xs shadow-brutal hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none transition-all active:scale-95 cursor-pointer disabled:opacity-55"
             >
               <PlusCircle className="h-4 w-4" />
               <span>POPULATE SEED DATA</span>
             </button>
             <button
               onClick={() => handleAdminAction("clear")}
-              className="flex items-center gap-1.5 border-2 border-manga-black bg-manga-red text-white px-4 py-2 font-black text-xs shadow-brutal hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none transition-all active:scale-95 cursor-pointer"
+              disabled={loading}
+              className="flex items-center gap-1.5 border-2 border-manga-black bg-manga-red text-white px-4 py-2 font-black text-xs shadow-brutal hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none transition-all active:scale-95 cursor-pointer disabled:opacity-55"
             >
               <Trash2 className="h-4 w-4" />
               <span>RESET DATABASE</span>
             </button>
             <button
               onClick={fetchAnalytics}
+              disabled={loading}
               className={`flex items-center gap-1.5 border-2 border-manga-black bg-white px-4 py-2 font-black text-xs shadow-brutal hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-none transition-all active:scale-95 cursor-pointer ${loading ? "animate-spin" : ""}`}
             >
               <RefreshCw className="h-4 w-4" />
@@ -148,13 +263,27 @@ export default function AnalyticsDashboard() {
           </div>
         </div>
 
+        {/* Database Alert Banner if Firestore has permissions issue */}
+        {dbError && (
+          <div className="border-3 border-manga-black bg-manga-red text-white p-4 shadow-brutal flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs font-bold">
+              <span className="font-black uppercase tracking-wider block">FIRESTORE CLOUD DATABASE NOTICE</span>
+              <p>{dbError}</p>
+              <p className="text-[10px] opacity-90">
+                Local events are currently backed up in your browser storage. If Firestore database is not yet created in your Firebase Console under Build ➔ Firestore Database, create it and set rules to public read/write.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Dashboard Title Card */}
         <div className="border-3 border-manga-black bg-manga-yellow p-6 shadow-brutal-lg relative overflow-hidden">
           <div className="absolute right-0 top-0 translate-x-10 -translate-y-6 rotate-12 select-none text-[80px] font-black text-manga-black/5 opacity-10">
             LOGS
           </div>
           <span className="text-[10px] font-black tracking-widest text-manga-black/60 uppercase">
-            {"// SYSTEM CORE LOG INGESTION"}
+            {"// FIRESTORE LIVE REAL-TIME INGESTION"}
           </span>
           <h1 className="text-3xl font-black italic tracking-tighter uppercase md:text-5xl mt-1">
             CLICK ANALYTICS CONTROLLER
@@ -310,7 +439,7 @@ export default function AnalyticsDashboard() {
             <div className="space-y-3 pt-1">
               {sortedCountries.length === 0 ? (
                 <div className="text-xs font-bold text-manga-black/40 text-center py-6">
-                  No location data recorded yet.
+                  {loading ? "Loading live data..." : "No location data recorded yet."}
                 </div>
               ) : (
                 sortedCountries.map(([country, count]) => (
@@ -342,7 +471,7 @@ export default function AnalyticsDashboard() {
               <div className="space-y-3 pt-4">
                 {sortedCities.length === 0 ? (
                   <div className="text-xs font-bold text-manga-black/40 text-center py-6">
-                    No city data available.
+                    {loading ? "Loading..." : "No city data available."}
                   </div>
                 ) : (
                   sortedCities.map(([city, count]) => (
@@ -389,7 +518,7 @@ export default function AnalyticsDashboard() {
                   {clicks.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center font-bold text-manga-black/40">
-                        Ingestion pipeline empty. Click around the portfolio to populate logs!
+                        {loading ? "Connecting to analytics database..." : "Ingestion pipeline empty. Click around the portfolio to populate logs!"}
                       </td>
                     </tr>
                   ) : (
