@@ -1,3 +1,4 @@
+
 # Portfolio Content Documentation
 
 This file documents all the content, assets, and external links used in the Manga-Brutalist portfolio.
@@ -61,7 +62,7 @@ This file documents all the content, assets, and external links used in the Mang
 * **Heading Title**: `"THE ARC (EXPERIENCE)"`
 * **Company**: `"CRAFT MY PLATE"`
 * **Role Title**: `"PRODUCT DESIGNER"`
-* **Timeline Duration**: `"APRIL 2025 — PRESENT"`
+* **Timeline Duration**: `"APRIL 2025 — JULY 2026"`
 * **Role Summary Text**: `"I designed end-to-end experiences across the consumer app, a vendor-facing business platform, and internal operational tools along with building and maintaining a design system from scratch"`
 * **Verified Achievements List**:
   1. `"Increased repeat orders and user retention by designing a post-order growth loop with loyalty features."`

@@ -130,7 +130,7 @@ export default function ArcTimeline() {
                   <h4 className="text-xl font-black italic text-white mt-1">
                     PRODUCT DESIGNER
                   </h4>
-                  <p className="font-mono text-xs text-manga-yellow font-bold mt-0.5">APRIL 2025 — PRESENT</p>
+                  <p className="font-mono text-xs text-manga-yellow font-bold mt-0.5">APRIL 2025 — JULY 2026</p>
                 </div>
 
                 <div className="border-t border-dashed border-white/20 pt-4">
