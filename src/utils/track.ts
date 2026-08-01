@@ -8,6 +8,19 @@ interface GeoInfo {
   ip: string;
 }
 
+// Track session start time locally
+const sessionStartTime = typeof window !== "undefined" ? Date.now() : 0;
+
+function getClientUuid(): string {
+  if (typeof window === "undefined") return "server-side";
+  let uuid = localStorage.getItem("analytics_client_uuid");
+  if (!uuid) {
+    uuid = "client_" + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+    localStorage.setItem("analytics_client_uuid", uuid);
+  }
+  return uuid;
+}
+
 async function fetchGeoWithTimeout(): Promise<GeoInfo> {
   const defaultGeo: GeoInfo = { city: "Unknown", country: "Unknown", region: "Unknown", ip: "Unknown" };
 
@@ -15,7 +28,6 @@ async function fetchGeoWithTimeout(): Promise<GeoInfo> {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 1200);
 
-    // Try ipwho.is first (CORS friendly)
     const res = await fetch("https://ipwho.is/", { signal: controller.signal }).catch(() => null);
     clearTimeout(timeoutId);
 
@@ -31,7 +43,7 @@ async function fetchGeoWithTimeout(): Promise<GeoInfo> {
       }
     }
   } catch {
-    // Fallback attempt to ipapi.co
+    // Fallback
   }
 
   try {
@@ -50,7 +62,7 @@ async function fetchGeoWithTimeout(): Promise<GeoInfo> {
       };
     }
   } catch {
-    // Ignore error and use default
+    // Ignore
   }
 
   return defaultGeo;
@@ -59,6 +71,8 @@ async function fetchGeoWithTimeout(): Promise<GeoInfo> {
 export async function trackClick(event: string, target?: string) {
   try {
     const locData = await fetchGeoWithTimeout();
+    const clientUuid = getClientUuid();
+    const sessionDuration = sessionStartTime > 0 ? Math.floor((Date.now() - sessionStartTime) / 1000) : 0;
 
     const payload = {
       event,
@@ -67,18 +81,19 @@ export async function trackClick(event: string, target?: string) {
       city: locData.city,
       country: locData.country,
       region: locData.region,
-      ip: locData.ip
+      ip: locData.ip,
+      clientUuid,
+      sessionDuration
     };
 
-    // 1. Backup to LocalStorage (Guarantees local persistence even if offline/blocked)
+    // 1. Backup to LocalStorage
     try {
       const existing = localStorage.getItem("local_analytics_clicks");
       const list = existing ? JSON.parse(existing) : [];
       list.unshift(payload);
-      // Keep last 100 entries locally
       localStorage.setItem("local_analytics_clicks", JSON.stringify(list.slice(0, 100)));
     } catch {
-      // Storage access blocked or quota exceeded
+      // Ignore
     }
 
     // 2. Push to Firestore

@@ -12,7 +12,9 @@ import {
   PlusCircle, 
   ArrowLeft,
   Layers,
-  AlertTriangle
+  AlertTriangle,
+  Users,
+  Clock
 } from "lucide-react";
 import { db } from "@/utils/firebase";
 import { collection, getDocs, doc, writeBatch } from "firebase/firestore";
@@ -25,6 +27,8 @@ interface ClickEvent {
   country: string;
   region: string;
   ip: string;
+  clientUuid?: string;
+  sessionDuration?: number;
 }
 
 export default function AnalyticsDashboard() {
@@ -124,37 +128,86 @@ export default function AnalyticsDashboard() {
           { event: "x_click", target: "X Profile" }
         ];
 
+        // Create 8 unique client UUIDs with corresponding static locations
+        const mockClients = Array.from({ length: 8 }).map((_, idx) => {
+          const loc = mockLocations[idx % mockLocations.length];
+          return {
+            uuid: `client_mock_${idx}_${Math.random().toString(36).substring(5)}`,
+            loc,
+            totalDuration: Math.floor(Math.random() * 260) + 15 // 15s to 275s
+          };
+        });
+
         const seededList: ClickEvent[] = [];
+        const batch = writeBatch(db);
 
-        try {
-          const batch = writeBatch(db);
-          for (let i = 0; i < 15; i++) {
-            const loc = mockLocations[Math.floor(Math.random() * mockLocations.length)];
+        // Generate events for each client
+        mockClients.forEach(client => {
+          // 1. Page view at 0s
+          const pageViewItem = {
+            event: "page_view",
+            target: "Portfolio Landing Page",
+            timestamp: new Date(Date.now() - Math.floor(Math.random() * 120000) * 1000).toISOString(),
+            city: client.loc.city,
+            country: client.loc.country,
+            region: client.loc.region,
+            ip: client.loc.ip,
+            clientUuid: client.uuid,
+            sessionDuration: 0
+          };
+          seededList.push(pageViewItem);
+          const pvRef = doc(collection(db, "clicks"));
+          batch.set(pvRef, pageViewItem);
+
+          // 2. Add 1-2 random click events inside their session duration
+          const numClicks = Math.floor(Math.random() * 2) + 1;
+          for (let c = 0; c < numClicks; c++) {
             const ev = mockEvents[Math.floor(Math.random() * mockEvents.length)];
-            const minutesAgo = Math.floor(Math.random() * 2800);
-            const timestamp = new Date(Date.now() - minutesAgo * 60 * 1000).toISOString();
-
-            const item = {
+            const clickDuration = Math.floor(Math.random() * (client.totalDuration - 10)) + 5;
+            const clickItem = {
               event: ev.event,
               target: ev.target,
-              timestamp,
-              city: loc.city,
-              country: loc.country,
-              region: loc.region,
-              ip: loc.ip
+              timestamp: new Date(new Date(pageViewItem.timestamp).getTime() + clickDuration * 1000).toISOString(),
+              city: client.loc.city,
+              country: client.loc.country,
+              region: client.loc.region,
+              ip: client.loc.ip,
+              clientUuid: client.uuid,
+              sessionDuration: clickDuration
             };
-            seededList.push(item);
-
-            const newDocRef = doc(collection(db, "clicks"));
-            batch.set(newDocRef, item);
+            seededList.push(clickItem);
+            const clRef = doc(collection(db, "clicks"));
+            batch.set(clRef, clickItem);
           }
+
+          // 3. Final heartbeat representing their total duration
+          const hbItem = {
+            event: "heartbeat",
+            target: `Session Heartbeat ${client.totalDuration}s`,
+            timestamp: new Date(new Date(pageViewItem.timestamp).getTime() + client.totalDuration * 1000).toISOString(),
+            city: client.loc.city,
+            country: client.loc.country,
+            region: client.loc.region,
+            ip: client.loc.ip,
+            clientUuid: client.uuid,
+            sessionDuration: client.totalDuration
+          };
+          seededList.push(hbItem);
+          const hbRef = doc(collection(db, "clicks"));
+          batch.set(hbRef, hbItem);
+        });
+
+        try {
           await batch.commit();
-        } catch {
-          // If cloud write fails, write seed to local storage
+        } catch (e) {
+          console.error("Cloud seed failed, seeding only locally:", e);
         }
 
         try {
-          localStorage.setItem("local_analytics_clicks", JSON.stringify(seededList));
+          const existing = localStorage.getItem("local_analytics_clicks");
+          const localList: ClickEvent[] = existing ? JSON.parse(existing) : [];
+          const combined = [...seededList, ...localList].slice(0, 100);
+          localStorage.setItem("local_analytics_clicks", JSON.stringify(combined));
         } catch {
           // Ignore
         }
@@ -190,6 +243,45 @@ export default function AnalyticsDashboard() {
   const linkedinClicks = clicks.filter(c => c.event === "linkedin_click").length;
   const twitterClicks = clicks.filter(c => c.event === "x_click").length;
   const totalSocialClicks = emailClicks + linkedinClicks + twitterClicks;
+
+  // 1. Calculate Total Unique Users
+  const uniqueUsersMap = new Set<string>();
+  clicks.forEach(c => {
+    const userId = c.clientUuid || c.ip || "Unknown";
+    if (userId !== "Unknown" && userId !== "server-side") {
+      uniqueUsersMap.add(userId);
+    }
+  });
+  const totalUniqueUsers = uniqueUsersMap.size;
+
+  // 2. Calculate Average Engagement Time
+  const userDurations = new Map<string, number>();
+  clicks.forEach(c => {
+    const userId = c.clientUuid || c.ip || "Unknown";
+    const duration = c.sessionDuration || 0;
+    const currentMax = userDurations.get(userId) || 0;
+    if (duration > currentMax) {
+      userDurations.set(userId, duration);
+    }
+  });
+
+  let totalDurationSum = 0;
+  userDurations.forEach(d => {
+    totalDurationSum += d;
+  });
+  const avgEngagementSeconds = userDurations.size > 0 ? Math.round(totalDurationSum / userDurations.size) : 0;
+
+  // Format engagement duration into e.g. "2m 14s" or "32s"
+  let formattedEngagementTime = "0s";
+  if (avgEngagementSeconds > 0) {
+    if (avgEngagementSeconds < 60) {
+      formattedEngagementTime = `${avgEngagementSeconds}s`;
+    } else {
+      const minutes = Math.floor(avgEngagementSeconds / 60);
+      const seconds = avgEngagementSeconds % 60;
+      formattedEngagementTime = `${minutes}m ${seconds}s`;
+    }
+  }
 
   // Group by Country
   const countryBreakdown: { [key: string]: number } = {};
@@ -293,11 +385,11 @@ export default function AnalyticsDashboard() {
           </p>
         </div>
 
-        {/* Main Metrics Row */}
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Main Metrics Row (6 Brutalist Cards) */}
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           
-          {/* Card 1: Total */}
-          <div className="border-3 border-manga-black bg-white p-5 shadow-brutal flex flex-col justify-between relative">
+          {/* Card 1: Total Clicks */}
+          <div className="border-3 border-manga-black bg-white p-5 shadow-brutal flex flex-col justify-between relative min-h-[110px]">
             <div>
               <span className="text-[10px] font-black text-manga-orange uppercase">{"// TOTAL CLICK EVENTS"}</span>
               <div className="text-4xl font-black italic tracking-tighter mt-2">{totalClicks}</div>
@@ -305,8 +397,26 @@ export default function AnalyticsDashboard() {
             <Activity className="absolute right-4 bottom-4 h-8 w-8 text-manga-black/10" />
           </div>
 
-          {/* Card 2: Resume */}
-          <div className="border-3 border-manga-black bg-white p-5 shadow-brutal flex flex-col justify-between relative">
+          {/* Card 2: Total Unique Users */}
+          <div className="border-3 border-manga-black bg-white p-5 shadow-brutal flex flex-col justify-between relative min-h-[110px]">
+            <div>
+              <span className="text-[10px] font-black text-manga-red uppercase">{"// TOTAL UNIQUE USERS"}</span>
+              <div className="text-4xl font-black italic tracking-tighter mt-2">{totalUniqueUsers}</div>
+            </div>
+            <Users className="absolute right-4 bottom-4 h-8 w-8 text-manga-black/10" />
+          </div>
+
+          {/* Card 3: Avg Engagement Time */}
+          <div className="border-3 border-manga-black bg-white p-5 shadow-brutal flex flex-col justify-between relative min-h-[110px]">
+            <div>
+              <span className="text-[10px] font-black text-manga-green uppercase">{"// AVG ENGAGEMENT TIME"}</span>
+              <div className="text-4xl font-black italic tracking-tighter mt-2">{formattedEngagementTime}</div>
+            </div>
+            <Clock className="absolute right-4 bottom-4 h-8 w-8 text-manga-black/10" />
+          </div>
+
+          {/* Card 4: Resume Downloads */}
+          <div className="border-3 border-manga-black bg-white p-5 shadow-brutal flex flex-col justify-between relative min-h-[110px]">
             <div>
               <span className="text-[10px] font-black text-manga-red uppercase">{"// RESUME DOWNLOADS"}</span>
               <div className="text-4xl font-black italic tracking-tighter mt-2">{resumeClicks}</div>
@@ -314,8 +424,8 @@ export default function AnalyticsDashboard() {
             <FileText className="absolute right-4 bottom-4 h-8 w-8 text-manga-black/10" />
           </div>
 
-          {/* Card 3: Case Studies */}
-          <div className="border-3 border-manga-black bg-white p-5 shadow-brutal flex flex-col justify-between relative">
+          {/* Card 5: Works Deep Dives */}
+          <div className="border-3 border-manga-black bg-white p-5 shadow-brutal flex flex-col justify-between relative min-h-[110px]">
             <div>
               <span className="text-[10px] font-black text-manga-green uppercase">{"// WORKS DEEP DIVES"}</span>
               <div className="text-4xl font-black italic tracking-tighter mt-2">{totalCaseStudyClicks}</div>
@@ -323,10 +433,10 @@ export default function AnalyticsDashboard() {
             <Layers className="absolute right-4 bottom-4 h-8 w-8 text-manga-black/10" />
           </div>
 
-          {/* Card 4: Social Clicks */}
-          <div className="border-3 border-manga-black bg-white p-5 shadow-brutal flex flex-col justify-between relative">
+          {/* Card 6: Social Channel Conversions */}
+          <div className="border-3 border-manga-black bg-white p-5 shadow-brutal flex flex-col justify-between relative min-h-[110px]">
             <div>
-              <span className="text-[10px] font-black text-manga-orange uppercase">{"// SOCIAL CHANNELS"}</span>
+              <span className="text-[10px] font-black text-manga-orange uppercase">{"// SOCIAL CONVERSIONS"}</span>
               <div className="text-4xl font-black italic tracking-tighter mt-2">{totalSocialClicks}</div>
             </div>
             <LinkIcon className="absolute right-4 bottom-4 h-8 w-8 text-manga-black/10" />
@@ -463,7 +573,7 @@ export default function AnalyticsDashboard() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           
           {/* Top Cities */}
-          <div className="border-3 border-manga-black bg-white p-6 shadow-brutal space-y-4 flex flex-col justify-between">
+          <div className="border-3 border-manga-black bg-white p-6 shadow-brutal flex flex-col justify-between">
             <div>
               <h3 className="font-black text-sm italic tracking-widest border-b border-manga-black pb-2">
                 🏙️ ACTIVE CITIES

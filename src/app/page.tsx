@@ -12,6 +12,8 @@ import ArcTimeline from "@/components/ArcTimeline";
 import AboutMe from "@/components/AboutMe";
 import Footer from "@/components/Footer";
 
+import { trackClick } from "@/utils/track";
+
 export default function Home() {
   useEffect(() => {
     // Register GSAP ScrollTrigger plugin
@@ -38,10 +40,20 @@ export default function Home() {
     // Optimize GSAP ScrollTrigger
     gsap.ticker.lagSmoothing(0);
 
+    // Track page views and heartbeats for engagement metrics
+    trackClick("page_view", "Portfolio Landing Page");
+    const intervals = [10, 30, 60, 120, 240, 480]; // seconds
+    const timers = intervals.map(sec => 
+      setTimeout(() => {
+        trackClick("heartbeat", `Session Heartbeat ${sec}s`);
+      }, sec * 1000)
+    );
+
     return () => {
       lenis.destroy();
       gsap.ticker.remove(gsapTicker);
       ScrollTrigger.getAll().forEach((trigger) => trigger.kill());
+      timers.forEach(t => clearTimeout(t));
     };
   }, []);
 
