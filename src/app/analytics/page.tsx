@@ -625,38 +625,41 @@ export default function AnalyticsDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {clicks.length === 0 ? (
+                  {clicks.filter(c => c.event !== "heartbeat" && c.event !== "page_view").length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center font-bold text-manga-black/40">
                         {loading ? "Connecting to analytics database..." : "Ingestion pipeline empty. Click around the portfolio to populate logs!"}
                       </td>
                     </tr>
                   ) : (
-                    clicks.slice(0, 20).map((click, index) => (
-                      <tr 
-                        key={index} 
-                        className={`border-b border-manga-black/5 hover:bg-manga-yellow/5 font-bold ${
-                          click.event === "resume_click" ? "text-manga-red" : 
-                          click.event === "email_click" ? "text-manga-orange" : ""
-                        }`}
-                      >
-                        <td className="py-2 pr-2 whitespace-nowrap text-manga-black/50">
-                          {new Date(click.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })} ({new Date(click.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' })})
-                        </td>
-                        <td className="py-2 px-2 font-black">
-                          {click.event.toUpperCase()}
-                        </td>
-                        <td className="py-2 px-2 italic max-w-[120px] truncate">
-                          {click.target}
-                        </td>
-                        <td className="py-2 px-2 truncate">
-                          {click.city && click.city !== "Unknown" ? `${click.city}, ${click.country}` : click.country || "Unknown"}
-                        </td>
-                        <td className="py-2 pl-2 font-mono text-[9px] text-manga-black/40">
-                          {click.ip}
-                        </td>
-                      </tr>
-                    ))
+                    clicks
+                      .filter(c => c.event !== "heartbeat" && c.event !== "page_view")
+                      .slice(0, 20)
+                      .map((click, index) => (
+                        <tr 
+                          key={index} 
+                          className={`border-b border-manga-black/5 hover:bg-manga-yellow/5 font-bold ${
+                            click.event === "resume_click" ? "text-manga-red" : 
+                            click.event === "email_click" ? "text-manga-orange" : ""
+                          }`}
+                        >
+                          <td className="py-2 pr-2 whitespace-nowrap text-manga-black/50">
+                            {new Date(click.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })} ({new Date(click.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' })})
+                          </td>
+                          <td className="py-2 px-2 font-black">
+                            {click.event.toUpperCase()}
+                          </td>
+                          <td className="py-2 px-2 italic max-w-[120px] truncate">
+                            {click.target}
+                          </td>
+                          <td className="py-2 px-2 truncate">
+                            {click.city && click.city !== "Unknown" ? `${click.city}, ${click.country}` : click.country || "Unknown"}
+                          </td>
+                          <td className="py-2 pl-2 font-mono text-[9px] text-manga-black/40">
+                            {click.ip}
+                          </td>
+                        </tr>
+                      ))
                   )}
                 </tbody>
               </table>
